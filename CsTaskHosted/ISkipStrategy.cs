@@ -17,7 +17,5 @@ class MyStrategy1(IRandomSource randomSource) : ISkipStrategy
     public bool[] DecideDay(int day, IReadOnlyStudentHistory history)
     {
         return [false,false,true, true,true,true,];
-        
-        return Enumerable.Range(0, 6).Select(_ => randomSource.NextBoolean()).ToArray();
     }
 }

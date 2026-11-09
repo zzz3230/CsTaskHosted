@@ -18,7 +18,7 @@ await Host
             .AddSingleton<ITeacherRule, TeacherRuleDependsA>()
             .AddSingleton<ITeacherRule, TeacherRuleDependsAAndB>();
         
-        services.AddSingleton<IHistory, StudentHistory>();
+        services.AddScoped<IHistory, StudentHistory>();
         
         services.AddSingleton<IRandomSource, RandomSource>();
         

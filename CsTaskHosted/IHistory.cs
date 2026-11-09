@@ -34,10 +34,10 @@ public class StudentHistory : IHistory
 
     public bool? WasAsked(int day, Subject subject)
     {
-        if (!_askedHistory.TryGetValue(day, out var value))
-            return null;
-        
-        return value.Contains(subject);
+        if (_askedHistory.TryGetValue(day, out var value) && value.Contains(subject))
+            return true;
+
+        return Attended(day, subject) ? false : null;
     }
 }
 

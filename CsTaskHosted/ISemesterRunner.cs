@@ -5,8 +5,13 @@ namespace CsTaskHosted;
 
 public interface ISemesterRunner
 {
-    public Task RunSemester(CancellationToken cancellationToken);
+    public Task<SemesterResult> RunSemester(CancellationToken cancellationToken);
 }
+
+/// <param name="LastDay">Последний обработанный день.</param>
+/// <param name="Pleasure">Итоговое удовольствие (0 при вылете).</param>
+/// <param name="Failed">Студента спросили на прогуле.</param>
+public record SemesterResult(int LastDay, int Pleasure, bool Failed);
 
 
 public class SemesterRunner(
@@ -17,7 +22,7 @@ public class SemesterRunner(
     IOptions<RunnerSettings> runnerSettings
     ) : ISemesterRunner
 {
-    public async Task RunSemester(CancellationToken cancellationToken)
+    public async Task<SemesterResult> RunSemester(CancellationToken cancellationToken)
     {
         List<ITeacher> teachersList = teachers.OrderBy(x => x.MySubject).ToList();
         Subject[] subjects = teachersList.Select(x => x.MySubject).ToArray();
@@ -63,7 +68,7 @@ public class SemesterRunner(
             if (isEnd)
             {
                 logger.LogInformation("Semester failed");
-                break;
+                return new SemesterResult(day, pleasure, true);
             }
 
             day++;
@@ -78,5 +83,7 @@ public class SemesterRunner(
                 break;
             }
         }
+
+        return new SemesterResult(day - 1, pleasure, false);
     }
 }
