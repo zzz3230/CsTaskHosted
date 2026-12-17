@@ -5,26 +5,41 @@ namespace CsTaskHosted.Tests;
 [TestFixture]
 public class TeacherTest
 {
+    [Test]
+    public void TeacherAssigner_UsesRandomForRuleAndSubjects()
+    {
+        Subject[] subjects = Enum.GetValues<Subject>();
+        var history = new StudentHistory();
+        ITeacherRule[] rules = [new TeacherRuleDependsA(history), new TeacherRuleDependsAAndB(history)];
+        int[] randomValues = subjects
+            .SelectMany(_ => new[]
+            {
+                1, // my rule
+                Array.IndexOf(subjects, Subject.Physics), // subject A
+                Array.IndexOf(subjects, Subject.English) // subject B
+            })
+            .ToArray();
+
+        var assignments = new TeacherAssigner(rules, new MockRandomSource(randomValues)).CreateAssignments();
+
+        Assert.That(assignments.Select(x => x.Subject), Is.EqualTo(subjects));
+        Assert.That(
+            assignments.Select(x => (x.RuleKey, x.SubjectA, x.SubjectB)).Distinct(),
+            Is.EqualTo(new[] { (rules[1].Key, Subject.Physics, Subject.English) }));
+    }
 
     [Test]
     public void Teacher_ProbabilityRule()
     {
-        List<Subject> subjects = Enum.GetValues<Subject>().ToList();
-        
-        List<ITeacherRule> rules = new List<ITeacherRule>()
-        {
-            new TeacherRuleWithProbability(new MockRandomSource(
-                [], 
-                [true, false, false, true])
-            )
-        };
+        var rule = new TeacherRuleWithProbability(new MockRandomSource(
+            [],
+            [true, false, false, true])
+        );
         var t = new Teacher(
-            Subject.English,
-            subjects,
-            rules,
-            new MockRandomSource([0])
+            new TeacherAssignment(Subject.English, rule.Key, Subject.Calculus, Subject.Physics),
+            [rule]
             );
-        
+
         Assert.That(t.MySubject, Is.EqualTo(Subject.English));
         Assert.That(t.ApplyRule(1), Is.True);
         Assert.That(t.ApplyRule(2), Is.False);
@@ -35,27 +50,14 @@ public class TeacherTest
     [Test]
     public void Teacher_DependsARule()
     {
-        List<Subject> subjects = Enum.GetValues<Subject>().ToList();
-        
         StudentHistory history = new StudentHistory();
-        
-        List<ITeacherRule> rules = new List<ITeacherRule>()
-        {
-            null!,
-            new TeacherRuleDependsA(history)
-        };
-        
+
+        var rule = new TeacherRuleDependsA(history);
         var t = new Teacher(
-            Subject.DiscreteMath,
-            subjects,
-            rules,
-            new MockRandomSource([
-                1, // my rule 
-                subjects.IndexOf(Subject.Physics), // subject A
-                subjects.IndexOf(Subject.DiscreteMath) // subject B
-            ])
+            new TeacherAssignment(Subject.DiscreteMath, rule.Key, Subject.Physics, Subject.DiscreteMath),
+            [rule]
         );
-        
+
         Assert.That(t.MySubject, Is.EqualTo(Subject.DiscreteMath));
 
         Assert.That(t.ApplyRule(1), Is.False);
@@ -77,28 +79,14 @@ public class TeacherTest
     [Test]
     public void Teacher_DependsAAndBRule()
     {
-        List<Subject> subjects = Enum.GetValues<Subject>().ToList();
-        
         StudentHistory history = new StudentHistory();
-        
-        List<ITeacherRule> rules = new List<ITeacherRule>()
-        {
-            null!,
-            null!,
-            new TeacherRuleDependsAAndB(history)
-        };
-        
+
+        var rule = new TeacherRuleDependsAAndB(history);
         var t = new Teacher(
-            Subject.English,
-            subjects,
-            rules,
-            new MockRandomSource([
-                2, // my rule 
-                subjects.IndexOf(Subject.Programming), // subject A
-                subjects.IndexOf(Subject.English) // subject B
-            ])
+            new TeacherAssignment(Subject.English, rule.Key, Subject.Programming, Subject.English),
+            [rule]
         );
-        
+
         Assert.That(t.MySubject, Is.EqualTo(Subject.English));
 
         Assert.That(t.ApplyRule(1), Is.False);

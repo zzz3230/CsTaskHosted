@@ -14,18 +14,20 @@ public class StrategyRunnerService(
 {
     protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
-        int semester = 1;
         while (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogInformation($"=== Semester {semester} ===");
+            SemesterResult result;
             using (var scope = scopeFactory.CreateScope())
             {
+                var store = scope.ServiceProvider.GetRequiredService<ISemesterStore>();
+                await store.BeginAsync(cancellationToken);
+                logger.LogInformation($"=== Semester {store.Current.Number}, day {store.Current.NextDay} ===");
+
                 var semesterRunner = scope.ServiceProvider.GetRequiredService<ISemesterRunner>();
-                await semesterRunner.RunSemester(cancellationToken);   
+                result = await semesterRunner.RunSemester(cancellationToken);
             }
-            semester++;
-            
-            if(runnerSettings.Value.StopOnFail)
+
+            if (runnerSettings.Value.StopOnFail && result.Failed)
                 break;
         }
         lifetime.StopApplication();

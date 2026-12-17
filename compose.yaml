@@ -1,0 +1,157 @@
+# Запуск всего:            docker compose up --build
+# Всё, кроме Студента:     docker compose up --build --scale student=0   (а Студента — из IDE)
+# Задание 5 (без очереди): HISTORY_WRITE_MODE=Http docker compose up --build
+#
+# Наружу проброшены порты, чтобы любой сервис можно было запускать из IDE вместо контейнера:
+#   history db 5434, rabbitmq 5672 (UI: http://localhost:15672, guest/guest),
+#   history 5100, teachers 5201..5206.
+# У Студента базы нет: он чистый клиент, состояние только в памяти.
+
+x-teacher: &teacher
+  image: cstask-teacher
+  build:
+    context: .
+    dockerfile: CsTask.Teacher/Dockerfile
+  depends_on:
+    history:
+      condition: service_started
+    rabbitmq:
+      condition: service_healthy
+
+x-teacher-env: &teacher-env
+  History__BaseUrl: http://history:8080
+  History__WriteMode: ${HISTORY_WRITE_MODE:-Queue}
+  RabbitMq__Host: rabbitmq
+
+services:
+  # База Сервиса Истории — единственная база в системе.
+  history-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: history
+      POSTGRES_USER: dev
+      POSTGRES_PASSWORD: dev
+    ports:
+      - "${HISTORY_DB_PORT:-5434}:5432"
+    volumes:
+      - historydata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dev -d history"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  history:
+    build:
+      context: .
+      dockerfile: CsTask.History/Dockerfile
+    environment:
+      ConnectionStrings__Default: Host=history-db;Port=5432;Database=history;Username=dev;Password=dev
+      RabbitMq__Host: rabbitmq
+    ports:
+      - "5100:8080"
+    depends_on:
+      history-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # Шесть преподавателей: один образ, разные скрытые правила.
+  teacher-calculus:
+    <<: *teacher
+    ports: ["5201:8080"]
+    environment:
+      <<: *teacher-env
+      Teacher__Subject: Calculus
+      Teacher__RuleKey: probability
+      Teacher__SubjectA: Physics
+      Teacher__SubjectB: English
+
+  teacher-linear-algebra:
+    <<: *teacher
+    ports: ["5202:8080"]
+    environment:
+      <<: *teacher-env
+      Teacher__Subject: LinearAlgebra
+      Teacher__RuleKey: depends-a
+      Teacher__SubjectA: Calculus
+      Teacher__SubjectB: Physics
+
+  teacher-discrete-math:
+    <<: *teacher
+    ports: ["5203:8080"]
+    environment:
+      <<: *teacher-env
+      Teacher__Subject: DiscreteMath
+      Teacher__RuleKey: depends-a-and-b
+      Teacher__SubjectA: LinearAlgebra
+      Teacher__SubjectB: Programming
+
+  teacher-programming:
+    <<: *teacher
+    ports: ["5204:8080"]
+    environment:
+      <<: *teacher-env
+      Teacher__Subject: Programming
+      Teacher__RuleKey: probability
+      Teacher__SubjectA: Calculus
+      Teacher__SubjectB: English
+
+  teacher-physics:
+    <<: *teacher
+    ports: ["5205:8080"]
+    environment:
+      <<: *teacher-env
+      Teacher__Subject: Physics
+      Teacher__RuleKey: depends-a
+      Teacher__SubjectA: Programming
+      Teacher__SubjectB: DiscreteMath
+
+  teacher-english:
+    <<: *teacher
+    ports: ["5206:8080"]
+    environment:
+      <<: *teacher-env
+      Teacher__Subject: English
+      Teacher__RuleKey: depends-a-and-b
+      Teacher__SubjectA: Physics
+      Teacher__SubjectB: Calculus
+
+  student:
+    build:
+      context: .
+      dockerfile: CsTask.Student/Dockerfile
+    environment:
+      Teachers__Calculus: http://teacher-calculus:8080
+      Teachers__LinearAlgebra: http://teacher-linear-algebra:8080
+      Teachers__DiscreteMath: http://teacher-discrete-math:8080
+      Teachers__Programming: http://teacher-programming:8080
+      Teachers__Physics: http://teacher-physics:8080
+      Teachers__English: http://teacher-english:8080
+    depends_on:
+      teacher-calculus:
+        condition: service_started
+      teacher-linear-algebra:
+        condition: service_started
+      teacher-discrete-math:
+        condition: service_started
+      teacher-programming:
+        condition: service_started
+      teacher-physics:
+        condition: service_started
+      teacher-english:
+        condition: service_started
+
+volumes:
+  historydata:

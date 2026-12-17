@@ -8,9 +8,6 @@ public interface ISemesterRunner
     public Task<SemesterResult> RunSemester(CancellationToken cancellationToken);
 }
 
-/// <param name="LastDay">Последний обработанный день.</param>
-/// <param name="Pleasure">Итоговое удовольствие (0 при вылете).</param>
-/// <param name="Failed">Студента спросили на прогуле.</param>
 public record SemesterResult(int LastDay, int Pleasure, bool Failed);
 
 
@@ -19,6 +16,7 @@ public class SemesterRunner(
     IEnumerable<ITeacher> teachers,
     ISkipStrategy skipStrategy,
     IHistory history,
+    ISemesterStore store,
     IOptions<RunnerSettings> runnerSettings
     ) : ISemesterRunner
 {
@@ -27,9 +25,9 @@ public class SemesterRunner(
         List<ITeacher> teachersList = teachers.OrderBy(x => x.MySubject).ToList();
         Subject[] subjects = teachersList.Select(x => x.MySubject).ToArray();
         
-        int day = 1;
-        int pleasure = 0;
-        
+        int day = store.Current.NextDay;
+        int pleasure = store.Current.Pleasure;
+
         while (!cancellationToken.IsCancellationRequested)
         {
             var result = skipStrategy.DecideDay(day, history);
@@ -46,12 +44,14 @@ public class SemesterRunner(
             }
 
             bool isEnd = false;
-            
+            HashSet<Subject> askedToday = new();
+
             foreach (var teacher in teachersList)
             {
                 bool asked = teacher.ApplyRule(day);
                 if (asked)
                 {
+                    askedToday.Add(teacher.MySubject);
                     if (history.Attended(day, teacher.MySubject) == false)
                     {
                         pleasure = 0;
@@ -65,17 +65,34 @@ public class SemesterRunner(
             var attendanceStr = string.Join('\0', result.Select(x => x ? "+" : "_").ToArray());
             logger.LogInformation($"Day {day:000}: total={pleasure:000} avg={(float)pleasure/day:00.00} [{attendanceStr}]");
 
+            var subjectDays = subjects
+                .Select((subject, j) => new SubjectDay(subject, result[j], askedToday.Contains(subject)))
+                .ToList();
+
             if (isEnd)
             {
                 logger.LogInformation("Semester failed");
-                return new SemesterResult(day, pleasure, true);
+                var failedResult = new SemesterResult(day, pleasure, true);
+                await store.FinishAsync(new DayRecord(day, pleasure, subjectDays), failedResult, cancellationToken);
+                return failedResult;
+            }
+
+            pleasure++;
+            var finishedDay = new DayRecord(day, pleasure, subjectDays);
+
+            if (day >= runnerSettings.Value.SemesterDays)
+            {
+                logger.LogInformation("Semester completed");
+                var completedResult = new SemesterResult(day, pleasure, false);
+                await store.FinishAsync(finishedDay, completedResult, cancellationToken);
+                return completedResult;
             }
 
             day++;
-            pleasure++;
 
             try
             {
+                await store.SaveDayAsync(finishedDay, cancellationToken);
                 await Task.Delay(runnerSettings.Value.DaysDelay, cancellationToken);
             }
             catch (OperationCanceledException)

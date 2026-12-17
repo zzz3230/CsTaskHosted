@@ -13,14 +13,17 @@ public class SemesterRunnerTest
         IEnumerable<ITeacher> teachers,
         ISkipStrategy strategy,
         IHistory history,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ISemesterStore? store = null,
+        int semesterDays = 100)
     {
         var runner = new SemesterRunner(
             NullLogger<StrategyRunnerService>.Instance,
             teachers,
             strategy,
             history,
-            Options.Create(new RunnerSettings { DaysDelay = 1 })
+            store ?? new MockSemesterStore(),
+            Options.Create(new RunnerSettings { DaysDelay = 1, SemesterDays = semesterDays })
         );
 
         return runner.RunSemester(cancellationToken).WaitAsync(Timeout);
@@ -87,16 +90,10 @@ public class SemesterRunnerTest
         var history = new StudentHistory();
         var cts = new CancellationTokenSource();
 
-        List<Subject> subjects = [Subject.Calculus, Subject.Physics];
+        var rule = new TeacherRuleDependsA(history);
         var physics = new Teacher(
-            Subject.Physics,
-            subjects,
-            [new TeacherRuleDependsA(history)],
-            new MockRandomSource([
-                0, // my rule
-                subjects.IndexOf(Subject.Calculus), // subject A
-                subjects.IndexOf(Subject.Physics) // subject B
-            ])
+            new TeacherAssignment(Subject.Physics, rule.Key, Subject.Calculus, Subject.Physics),
+            [rule]
         );
         var calculus = askCalculusOnDay1
             ? new MockTeacher(Subject.Calculus, 1)
@@ -132,6 +129,22 @@ public class SemesterRunnerTest
         Assert.That(calculus.CalledDays, Is.EqualTo([1]));
         Assert.That(physics.CalledDays, Is.Empty);
         Assert.That(history.WasAsked(1, Subject.Physics), Is.False);
+    }
+
+    [Test]
+    public async Task Semester_CompletesAfterLastDay()
+    {
+        var store = new MockSemesterStore();
+        var cts = new CancellationTokenSource();
+        var strategy = new MockSkipStrategy(_ => [true], int.MaxValue, cts);
+
+        var result = await Run(
+            [new MockTeacher(Subject.Calculus)],
+            strategy, new StudentHistory(), cts.Token, store, semesterDays: 3);
+
+        Assert.That(result, Is.EqualTo(new SemesterResult(3, 3, false)));
+        Assert.That(store.FinishedWith, Is.EqualTo(result));
+        Assert.That(strategy.CalledDays, Is.EqualTo(new[] { 1, 2, 3 }));
     }
 
     [Test]

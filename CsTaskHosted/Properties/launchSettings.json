@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "CsTaskHosted": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

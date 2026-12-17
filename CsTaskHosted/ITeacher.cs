@@ -8,22 +8,20 @@ public interface ITeacher
 
 public sealed class Teacher : ITeacher
 {
-    public Subject MySubject { get; private set; }
-    
+    public Subject MySubject { get; }
+
     private readonly ITeacherRule _myRule;
-    
+
     private readonly Subject _subjectA;
     private readonly Subject _subjectB;
-    
-    public Teacher(Subject mySubject, IList<Subject> subjects, IEnumerable<ITeacherRule> rules, IRandomSource randomSource)
+
+    public Teacher(TeacherAssignment assignment, IEnumerable<ITeacherRule> rules)
     {
-        var rulesList = rules.ToList();
-        _myRule = rulesList[randomSource.NextInt(rulesList.Count)];
-        
-        MySubject = mySubject;
-        var ids = randomSource.Next2Int(subjects.Count);
-        _subjectA = subjects[ids[0]];
-        _subjectB = subjects[ids[1]];
+        _myRule = rules.Single(rule => rule.Key == assignment.RuleKey);
+
+        MySubject = assignment.Subject;
+        _subjectA = assignment.SubjectA;
+        _subjectB = assignment.SubjectB;
     }
     
     public bool ApplyRule(int day)

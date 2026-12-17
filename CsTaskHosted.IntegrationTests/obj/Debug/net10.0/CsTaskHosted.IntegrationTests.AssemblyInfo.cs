@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("CsTaskHosted.IntegrationTests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c9437b606d4db09515a7ee910e71e0bce39b238a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1df5df3f591196fd8e3b2dbaf1c830214094d580")]
 [assembly: System.Reflection.AssemblyProductAttribute("CsTaskHosted.IntegrationTests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CsTaskHosted.IntegrationTests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

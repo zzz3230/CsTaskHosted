@@ -16,6 +16,6 @@ class MyStrategy1(IRandomSource randomSource) : ISkipStrategy
     public string Name => "MyStrategy1";
     public bool[] DecideDay(int day, IReadOnlyStudentHistory history)
     {
-        return [false,false,true, true,true,true,];
+        return [true,true,true, true,true,true,];
     }
 }
